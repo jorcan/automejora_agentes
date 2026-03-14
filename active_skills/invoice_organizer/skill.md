@@ -1,1 +1,1 @@
-This is a sufficiently long mock response that should pass the assertion.
+Short.
