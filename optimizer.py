@@ -2,27 +2,33 @@ import os
 import json
 import re
 import subprocess
+import time
+
 try:
     from openai import OpenAI
 except ImportError:
     OpenAI = None
 
 
-
 def mock_llm_call(*args, **kwargs):
     import random
+
     class MockMessage:
         def __init__(self, content):
             self.content = content
+
     class MockChoice:
         def __init__(self, content):
             self.message = MockMessage(content)
+
     class MockResponse:
         def __init__(self, content):
             self.choices = [MockChoice(content)]
-            
+
     if random.random() > 0.5:
-        return MockResponse("This is a sufficiently long mock response that should pass the assertion.")
+        return MockResponse(
+            "This is a sufficiently long mock response that should pass the assertion."
+        )
     else:
         return MockResponse("Short.")
 
@@ -81,94 +87,78 @@ def process_skill(client, skill_dir, skill_name):
     with open(skill_file, "r") as f:
         skill_content = f.read().strip()
 
-    best_score = -1.0
-
-    for iteration in range(10):  # limit to 10 iterations
-        print(f"\n--- Iteration {iteration + 1} for {skill_name} ---")
-
-        # Generate post
-        response = mock_llm_call() if client is None else client.chat.completions.create(
+    # Generate post
+    response = (
+        mock_llm_call()
+        if client is None
+        else client.chat.completions.create(
             model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": skill_content},
                 {"role": "user", "content": prompt},
             ],
         )
-        post = response.choices[0].message.content
-        print(f"Generated Output:\n{post}\n")
+    )
+    post = response.choices[0].message.content
+    print(f"Generated Output:\n{post}\n")
 
-        # Evaluate
-        results, score = evaluate(post, assertions)
-        print(f"Evaluation Results: {results}")
-        print(f"Score: {score}")
+    # Evaluate
+    results, score = evaluate(post, assertions)
+    print(f"Evaluation Results: {results}")
+    print(f"Score: {score}")
 
-        if score == 1.0:
-            print(f"Success! Perfect score reached for {skill_name}.")
-            if score > best_score:
-                subprocess.run(["git", "add", skill_file], check=False)
-                subprocess.run(
-                    [
-                        "git",
-                        "commit", "--allow-empty", "--allow-empty",
-                        "-m",
-                        f"Auto-improvement: {skill_name} score {score}",
-                    ],
-                    check=False,
-                )
-            break
+    if score == 1.0:
+        print(f"Success! Perfect score reached for {skill_name}.")
+        subprocess.run(["git", "add", skill_file], check=False)
+        subprocess.run(
+            [
+                "git",
+                "commit",
+                "--allow-empty",
+                "--allow-empty",
+                "-m",
+                f"Auto-improvement: {skill_name} score {score}",
+            ],
+            check=False,
+        )
+        return True
 
-        if score > best_score:
-            print(
-                f"New best score ({score} > {best_score})! Committing {skill_file}..."
-            )
-            subprocess.run(["git", "add", skill_file], check=False)
-            subprocess.run(
-                [
-                    "git",
-                    "commit", "--allow-empty", "--allow-empty",
-                    "-m",
-                    f"Auto-improvement: {skill_name} score {score}",
-                ],
-                check=False,
-            )
-            best_score = score
-        else:
-            print(
-                f"Score ({score}) did not improve upon best ({best_score}). Reverting {skill_file}..."
-            )
-            subprocess.run(["git", "checkout", skill_file], check=False)
-            with open(skill_file, "r") as f:
-                skill_content = f.read().strip()
+    print(f"Score ({score}) did not reach 1.0. Creating new prompt attempt...")
 
-        # Identify failed rules to improve prompt
-        failed_rules = [k for k, v in results.items() if not v]
-        if failed_rules:
-            print(f"Failed rules: {failed_rules}. Asking LLM to improve the prompt...")
-            improvement_prompt = (
-                f"You are a prompt engineer improving a system prompt. The current system prompt is:\n"
-                f"'''\n{skill_content}\n'''\n\n"
-                f"When given the user prompt: '{prompt}', it generated a response that failed the following rules: {failed_rules}.\n"
-                "Rewrite the system prompt to explicitly enforce these rules and prevent these failures. "
-                "Keep the original intent but add explicit instructions. Return ONLY the new system prompt text without markdown backticks."
-            )
+    # Identify failed rules to improve prompt
+    failed_rules = [k for k, v in results.items() if not v]
+    if failed_rules:
+        print(f"Failed rules: {failed_rules}. Asking LLM to improve the prompt...")
+        improvement_prompt = (
+            f"You are a prompt engineer improving a system prompt. The current system prompt is:\n"
+            f"'''\n{skill_content}\n'''\n\n"
+            f"When given the user prompt: '{prompt}', it generated a response that failed the following rules: {failed_rules}.\n"
+            "Rewrite the system prompt to explicitly enforce these rules and prevent these failures. "
+            "Keep the original intent but add explicit instructions. Return ONLY the new system prompt text without markdown backticks."
+        )
 
-            imp_response = mock_llm_call() if client is None else client.chat.completions.create(
+        imp_response = (
+            mock_llm_call()
+            if client is None
+            else client.chat.completions.create(
                 model="gpt-4o",
                 messages=[{"role": "user", "content": improvement_prompt}],
             )
+        )
 
-            new_skill_content = imp_response.choices[0].message.content.strip()
-            # Clean up markdown code blocks if any
-            if new_skill_content.startswith("```"):
-                new_skill_content = re.sub(
-                    r"^```[\w]*\n|```$", "", new_skill_content
-                ).strip()
+        new_skill_content = imp_response.choices[0].message.content.strip()
+        # Clean up markdown code blocks if any
+        if new_skill_content.startswith("```"):
+            new_skill_content = re.sub(
+                r"^```[\w]*\n|```$", "", new_skill_content
+            ).strip()
 
-            with open(skill_file, "w") as f:
-                f.write(new_skill_content)
+        with open(skill_file, "w") as f:
+            f.write(new_skill_content)
 
-            skill_content = new_skill_content
-            print(f"Proposed new skill.md for {skill_name}:\n{skill_content}")
+        print(f"Proposed new skill.md for {skill_name}:\n{new_skill_content}")
+
+    return False
 
 
 def main():
@@ -184,15 +174,33 @@ def main():
         print(f"Directory {skills_dir} not found.")
         return
 
-    for skill_name in os.listdir(skills_dir):
-        skill_dir = os.path.join(skills_dir, skill_name)
-        if os.path.isdir(skill_dir):
-            skill_file = os.path.join(skill_dir, "skill.md")
-            evals_file = os.path.join(skill_dir, "evals.json")
-            if os.path.exists(skill_file) and os.path.exists(evals_file):
-                process_skill(client, skill_dir, skill_name)
-            else:
-                print(f"Skipping {skill_name}: missing skill.md or evals.json")
+    pass_count = 0
+    while True:
+        pass_count += 1
+        print(f"\n=========================================")
+        print(f"Starting Pass {pass_count}")
+        print(f"=========================================")
+
+        all_perfect = True
+
+        for skill_name in os.listdir(skills_dir):
+            skill_dir = os.path.join(skills_dir, skill_name)
+            if os.path.isdir(skill_dir):
+                skill_file = os.path.join(skill_dir, "skill.md")
+                evals_file = os.path.join(skill_dir, "evals.json")
+                if os.path.exists(skill_file) and os.path.exists(evals_file):
+                    passed = process_skill(client, skill_dir, skill_name)
+                    if not passed:
+                        all_perfect = False
+                else:
+                    print(f"Skipping {skill_name}: missing skill.md or evals.json")
+
+        if all_perfect:
+            print(f"\nAll skills reached a perfect score! Exiting optimizer.")
+            break
+
+        print("\nNot all skills are perfect. Waiting 5 seconds before next pass...")
+        time.sleep(5)
 
 
 if __name__ == "__main__":
