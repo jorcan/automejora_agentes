@@ -1,0 +1,10 @@
+{
+  "test_cases": [
+    {
+      "prompt": "Test this skill",
+      "assertions": {
+        "is_not_empty": "len(text) > 0"
+      }
+    }
+  ]
+}

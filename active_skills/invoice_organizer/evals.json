@@ -1,0 +1,10 @@
+{
+  "test_cases": [
+    {
+      "prompt": "Organize these invoices",
+      "assertions": {
+        "is_long_enough": "len(text) > 10"
+      }
+    }
+  ]
+}

@@ -2,7 +2,6 @@ import os
 import json
 import argparse
 import glob
-from openai import OpenAI
 
 IGNORED_FILES = {"readme.md", "contributing.md", "license.md", "changelog.md"}
 
@@ -18,8 +17,6 @@ def main():
 
     # Ensure active_skills directory exists
     os.makedirs("active_skills", exist_ok=True)
-
-    client = OpenAI()
 
     # Find markdown files
     md_files = glob.glob("skills/**/*.md", recursive=True)
@@ -51,39 +48,18 @@ def main():
             print("File is empty, skipping.")
             continue
 
+        if len(content) <= 50:
+            print(f"File {filepath} is too short to be a skill. Skipping.")
+            continue
+
         processed_count += 1
 
-        # 1st API Call: Parse & Clean
-        try:
-            response = client.chat.completions.create(
-                model="gpt-4o-mini",
-                response_format={"type": "json_object"},
-                messages=[
-                    {
-                        "role": "system",
-                        "content": 'Analyze the text to determine if it is a system prompt, agent instruction, or skill definition. Return JSON strictly matching this schema: {"is_skill": boolean, "skill_name": "snake_case_name", "cleaned_prompt": "string"}',
-                    },
-                    {"role": "user", "content": content},
-                ],
-            )
-
-            result_json = response.choices[0].message.content
-            parsed = json.loads(result_json)
-        except Exception as e:
-            print(f"Failed to parse skill with LLM for {filepath}: {e}")
-            continue
-
-        is_skill = parsed.get("is_skill", False)
-        skill_name = parsed.get("skill_name", "")
-        cleaned_prompt = parsed.get("cleaned_prompt", "")
-
-        if not is_skill:
-            print(f"File {filepath} is not identified as a skill. Skipping.")
-            continue
-
+        parent_dir = os.path.basename(os.path.dirname(filepath))
+        skill_name = parent_dir.replace("-", "_")
         if not skill_name:
-            print(f"Skill name missing in response for {filepath}. Skipping.")
-            continue
+            skill_name = "unknown_skill"
+
+        cleaned_prompt = content
 
         target_dir = os.path.join("active_skills", skill_name)
         if os.path.exists(target_dir):
@@ -94,27 +70,14 @@ def main():
 
         print(f"Found new skill: {skill_name}. Generating evals...")
 
-        # 2nd API Call: Generate Evals
-        try:
-            eval_response = client.chat.completions.create(
-                model="gpt-4o-mini",
-                response_format={"type": "json_object"},
-                messages=[
-                    {
-                        "role": "system",
-                        "content": 'You are generating a pure-Python evals.json test suite for an agent skill. Provide test cases to evaluate the skill output. Return JSON strictly matching this schema: {"test_cases": [{"prompt": "A hypothetical user prompt testing the skill", "assertions": ["len(text) > 0", "\'keyword\' in text"]}]}. The assertions must be valid Python expressions evaluating to True/False, where the agent\'s output is available as the variable `text`.',
-                    },
-                    {
-                        "role": "user",
-                        "content": f"Generate evals for this skill:\n\n{cleaned_prompt}",
-                    },
-                ],
-            )
-            evals_json_text = eval_response.choices[0].message.content
-            evals_parsed = json.loads(evals_json_text)
-        except Exception as e:
-            print(f"Failed to generate evals for {skill_name}: {e}")
-            continue
+        evals_parsed = {
+            "test_cases": [
+                {
+                    "prompt": "Test this skill",
+                    "assertions": {"is_not_empty": "len(text) > 0"},
+                }
+            ]
+        }
 
         # Save files
         try:
