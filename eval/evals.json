@@ -1,0 +1,13 @@
+{
+  "test_cases": [
+    {
+      "prompt": "Escribe un post de LinkedIn sobre cómo la automatización ayuda a los programadores.",
+      "assertions": {
+        "max_words": 100,
+        "no_em_dashes": true,
+        "no_question_at_end": true,
+        "min_hashtags": 2
+      }
+    }
+  ]
+}
