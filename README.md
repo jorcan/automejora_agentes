@@ -1,8 +1,17 @@
-# Autonomous Self-Improvement Loop
+# Multi-Skill Autonomous Framework
 
-This project implements an autonomous self-improvement loop for an LLM prompt based on Andrej Karpathy's concepts. 
+This project implements an autonomous self-improvement loop for multiple LLM system prompts (skills), inspired by Andrej Karpathy's concepts. 
 
-The python script iteratively evaluates generated content against strict assertions (using pure Python checks, not LLMs) and uses the LLM to rewrite the system prompt until all assertions pass.
+The python framework iteratively evaluates generated content against strict assertions (using pure Python checks, not LLMs) and uses the LLM to rewrite the system prompt until all assertions pass.
+
+## Architecture
+
+* **`active_skills/`**: Contains subdirectories for each active skill (e.g., `linkedin_bot/`). Each directory holds:
+  * `skill.md`: The system prompt for that skill.
+  * `evals.json`: A JSON file defining test cases and pure-python assertions.
+* **`optimizer.py`**: A batch processor that iterates over all skills in `active_skills/`, runs the improvement loop, and uses Git to commit versions of `skill.md` based on whether the score improves. It will stop iterating on a skill once a perfect score is reached.
+* **`create_skill.py <description>`**: A CLI tool that uses an LLM to generate a new skill (`skill.md` and `evals.json`) and places it in a new subdirectory under `active_skills/`.
+* **`ingest_skills.py`**: (Work in progress) A script to ingest raw skills, deduplicate them, and auto-generate system prompts and test cases.
 
 ## Prerequisites
 
@@ -17,6 +26,13 @@ pip install -r requirements.txt
 export OPENAI_API_KEY="your-api-key-here"
 ```
 
+## Creating a New Skill
+
+You can generate a new skill using a natural language description:
+```bash
+python create_skill.py "A twitter thread writer that uses short sentences and no hashtags"
+```
+
 ## Running the Optimizer
 
 Simply run:
@@ -24,4 +40,4 @@ Simply run:
 python optimizer.py
 ```
 
-It will execute the loop, evaluate the generation, and use Git to commit or revert versions of `skill.md` based on whether the score improves.
+It will process all skills in `active_skills/`. For each skill, it evaluates the generation and commits improvements to Git (`git commit -m "Auto-improvement: <skill_name> score <score>"`).

@@ -10,57 +10,59 @@ def evaluate(text, assertions):
     passed = 0
     total = len(assertions)
 
-    if "max_words" in assertions:
-        word_count = len(text.split())
-        res = word_count <= assertions["max_words"]
-        results["max_words"] = res
-        if res:
-            passed += 1
+    for rule_name, rule_value in assertions.items():
+        if isinstance(rule_value, str) and rule_name not in [
+            "max_words",
+            "no_em_dashes",
+            "no_question_at_end",
+            "min_hashtags",
+        ]:
+            try:
+                res = bool(eval(rule_value, {"text": text, "re": re}))
+            except Exception:
+                res = False
+        else:
+            if rule_name == "max_words":
+                res = len(text.split()) <= int(rule_value)
+            elif rule_name == "no_em_dashes":
+                res = "—" not in text and "–" not in text if rule_value else True
+            elif rule_name == "no_question_at_end":
+                res = not text.strip().endswith("?") if rule_value else True
+            elif rule_name == "min_hashtags":
+                hashtags = re.findall(r"#\w+", text)
+                res = len(hashtags) >= int(rule_value)
+            else:
+                res = False
 
-    if "no_em_dashes" in assertions:
-        res = "—" not in text and "–" not in text
-        results["no_em_dashes"] = res
-        if res:
-            passed += 1
-
-    if "no_question_at_end" in assertions:
-        res = not text.strip().endswith("?")
-        results["no_question_at_end"] = res
-        if res:
-            passed += 1
-
-    if "min_hashtags" in assertions:
-        hashtags = re.findall(r"#\w+", text)
-        res = len(hashtags) >= assertions["min_hashtags"]
-        results["min_hashtags"] = res
+        results[rule_name] = res
         if res:
             passed += 1
 
     return results, passed / total if total > 0 else 1.0
 
 
-def main():
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        print("Please set the OPENAI_API_KEY environment variable.")
-        return
+def process_skill(client, skill_dir, skill_name):
+    print(f"\n=========================================")
+    print(f"Processing skill: {skill_name}")
+    print(f"=========================================")
 
-    client = OpenAI(api_key=api_key)
+    skill_file = os.path.join(skill_dir, "skill.md")
+    evals_file = os.path.join(skill_dir, "evals.json")
 
-    with open("eval/evals.json", "r") as f:
+    with open(evals_file, "r") as f:
         evals = json.load(f)
 
-    test_case = evals["test_cases"][0]
-    prompt = test_case["prompt"]
-    assertions = test_case["assertions"]
+    test_case = evals.get("test_cases", [])[0]
+    prompt = test_case.get("prompt", "")
+    assertions = test_case.get("assertions", {})
 
-    with open("skill.md", "r") as f:
+    with open(skill_file, "r") as f:
         skill_content = f.read().strip()
 
     best_score = -1.0
 
     for iteration in range(10):  # limit to 10 iterations
-        print(f"\n--- Iteration {iteration + 1} ---")
+        print(f"\n--- Iteration {iteration + 1} for {skill_name} ---")
 
         # Generate post
         response = client.chat.completions.create(
@@ -71,7 +73,7 @@ def main():
             ],
         )
         post = response.choices[0].message.content
-        print(f"Generated Post:\n{post}\n")
+        print(f"Generated Output:\n{post}\n")
 
         # Evaluate
         results, score = evaluate(post, assertions)
@@ -79,28 +81,41 @@ def main():
         print(f"Score: {score}")
 
         if score == 1.0:
-            print("Success! Perfect score reached.")
+            print(f"Success! Perfect score reached for {skill_name}.")
             if score > best_score:
-                subprocess.run(["git", "add", "skill.md"], check=True)
+                subprocess.run(["git", "add", skill_file], check=True)
                 subprocess.run(
-                    ["git", "commit", "-m", f"Auto-improvement: score {score}"],
+                    [
+                        "git",
+                        "commit",
+                        "-m",
+                        f"Auto-improvement: {skill_name} score {score}",
+                    ],
                     check=True,
                 )
             break
 
         if score > best_score:
-            print(f"New best score ({score} > {best_score})! Committing skill.md...")
-            subprocess.run(["git", "add", "skill.md"], check=True)
+            print(
+                f"New best score ({score} > {best_score})! Committing {skill_file}..."
+            )
+            subprocess.run(["git", "add", skill_file], check=True)
             subprocess.run(
-                ["git", "commit", "-m", f"Auto-improvement: score {score}"], check=True
+                [
+                    "git",
+                    "commit",
+                    "-m",
+                    f"Auto-improvement: {skill_name} score {score}",
+                ],
+                check=True,
             )
             best_score = score
         else:
             print(
-                f"Score ({score}) did not improve upon best ({best_score}). Reverting skill.md..."
+                f"Score ({score}) did not improve upon best ({best_score}). Reverting {skill_file}..."
             )
-            subprocess.run(["git", "checkout", "skill.md"], check=True)
-            with open("skill.md", "r") as f:
+            subprocess.run(["git", "checkout", skill_file], check=True)
+            with open(skill_file, "r") as f:
                 skill_content = f.read().strip()
 
         # Identify failed rules to improve prompt
@@ -127,11 +142,35 @@ def main():
                     r"^```[\w]*\n|```$", "", new_skill_content
                 ).strip()
 
-            with open("skill.md", "w") as f:
+            with open(skill_file, "w") as f:
                 f.write(new_skill_content)
 
             skill_content = new_skill_content
-            print(f"Proposed new skill.md:\n{skill_content}")
+            print(f"Proposed new skill.md for {skill_name}:\n{skill_content}")
+
+
+def main():
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        print("Please set the OPENAI_API_KEY environment variable.")
+        return
+
+    client = OpenAI(api_key=api_key)
+
+    skills_dir = "active_skills"
+    if not os.path.exists(skills_dir):
+        print(f"Directory {skills_dir} not found.")
+        return
+
+    for skill_name in os.listdir(skills_dir):
+        skill_dir = os.path.join(skills_dir, skill_name)
+        if os.path.isdir(skill_dir):
+            skill_file = os.path.join(skill_dir, "skill.md")
+            evals_file = os.path.join(skill_dir, "evals.json")
+            if os.path.exists(skill_file) and os.path.exists(evals_file):
+                process_skill(client, skill_dir, skill_name)
+            else:
+                print(f"Skipping {skill_name}: missing skill.md or evals.json")
 
 
 if __name__ == "__main__":
