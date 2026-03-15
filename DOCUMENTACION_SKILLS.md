@@ -27,7 +27,16 @@ Actualmente, el framework Kilo tiene incorporadas y activadas las siguientes hab
 
 ## 🚀 Cómo Invocar (Utilizar) una Skill
 
-Para usar una habilidad que ya está entrenada o en tu catálogo sin necesidad de modificar el código, hemos creado un nuevo script llamado `use_skill.py`.
+### 🤖 El Enrutador Universal: `ask.py` (Nuevo en v1.0.0)
+
+La forma más fácil y rápida de usar este framework ahora es mediante el script `ask.py`. Este es un enrutador inteligente que recibe tu petición en lenguaje natural, y automáticamente decide a qué skill (`linkedin_bot`, `invoice_organizer`, etc.) debe enviar el mensaje. No necesitas saber el nombre de la skill de antemano.
+
+```bash
+python ask.py "Escribe un post de LinkedIn sobre automatización"
+```
+
+### Invocación Manual: `use_skill.py`
+Para usar una habilidad explícita que ya está entrenada o en tu catálogo sin necesidad de modificar el código, también puedes utilizar el script `use_skill.py`.
 
 ### Prerrequisitos
 Debes configurar una clave de API (OpenAI u otro proveedor compatible que hayas configurado) en tu terminal:
@@ -69,6 +78,10 @@ No tienes que reescribir la habilidad tú mismo. Deja que Kilo lo haga:
 ```bash
 python optimizer.py
 ```
+
+**Nuevos parámetros de control (v1.0.0):**
+*   **Ventanas de tiempo (`--start` / `--end`):** Puedes limitar la ejecución para que ocurra solo en horarios específicos (ideal para dejarlo programado). Ejemplo: `python optimizer.py --start 00:00 --end 06:00`
+*   **Selección interactiva y filtrado (`--skills`):** Ahora puedes pasar el argumento específico para optimizar una skill: `python optimizer.py --skills linkedin_bot`. Si no pasas el argumento de skill, el programa te mostrará un menú interactivo en tu terminal para seleccionar qué skills optimizar.
 
 **¿Qué hará Kilo?**
 1. Ejecutará el Prompt actual de la skill.
