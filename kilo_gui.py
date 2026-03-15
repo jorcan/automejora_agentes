@@ -431,7 +431,8 @@ class KiloApp(ctk.CTk):
             self.agent_buttons.append(lbl)
             return
 
-        for agent in agents_to_show:
+        MAX_DISPLAY = 50
+        for agent in agents_to_show[:MAX_DISPLAY]:
             btn = ctk.CTkButton(
                 self.agent_list_frame,
                 text=agent,
@@ -447,6 +448,15 @@ class KiloApp(ctk.CTk):
             # Highlight selected
             if agent == self.current_agent_name:
                 btn.configure(fg_color=("gray75", "gray25"))
+
+        if len(agents_to_show) > MAX_DISPLAY:
+            lbl = ctk.CTkLabel(
+                self.agent_list_frame,
+                text=f"... y {len(agents_to_show) - MAX_DISPLAY} más.\nEscribe arriba para filtrar.",
+                text_color="gray",
+            )
+            lbl.pack(pady=10)
+            self.agent_buttons.append(lbl)
 
     def load_agent_data(self, agent_name):
         self.current_agent_name = agent_name
