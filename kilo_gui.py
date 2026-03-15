@@ -22,7 +22,7 @@ class KiloApp(ctk.CTk):
         # --- Sidebar ---
         self.sidebar = ctk.CTkFrame(self, width=220, corner_radius=0)
         self.sidebar.grid(row=0, column=0, sticky="nsew")
-        self.sidebar.grid_rowconfigure(5, weight=1)
+        self.sidebar.grid_rowconfigure(6, weight=1)
 
         self.logo_label = ctk.CTkLabel(self.sidebar, text="KILO APP", font=ctk.CTkFont(size=24, weight="bold"))
         self.logo_label.grid(row=0, column=0, padx=20, pady=(20, 10))
@@ -36,18 +36,23 @@ class KiloApp(ctk.CTk):
         self.btn_chat = ctk.CTkButton(self.sidebar, text="💬 Chatbot", command=self.show_chat)
         self.btn_chat.grid(row=3, column=0, padx=20, pady=10)
 
+        self.btn_agents = ctk.CTkButton(self.sidebar, text="🤖 Gestor de Agentes", command=self.show_agents)
+        self.btn_agents.grid(row=4, column=0, padx=20, pady=10)
+
         self.btn_opt = ctk.CTkButton(self.sidebar, text="⚙️ Optimizador", command=self.show_opt)
-        self.btn_opt.grid(row=4, column=0, padx=20, pady=10)
+        self.btn_opt.grid(row=5, column=0, padx=20, pady=10)
 
         # --- Main Content Frames ---
         self.frame_home = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
         self.frame_config = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
         self.frame_chat = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
+        self.frame_agents = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
         self.frame_opt = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
 
         self.setup_home()
         self.setup_config()
         self.setup_chat()
+        self.setup_agents()
         self.setup_opt()
 
         # Iniciar en Home
@@ -57,6 +62,7 @@ class KiloApp(ctk.CTk):
         self.frame_home.grid_forget()
         self.frame_config.grid_forget()
         self.frame_chat.grid_forget()
+        self.frame_agents.grid_forget()
         self.frame_opt.grid_forget()
 
     def show_home(self):
@@ -70,6 +76,11 @@ class KiloApp(ctk.CTk):
     def show_chat(self):
         self.hide_all()
         self.frame_chat.grid(row=0, column=1, sticky="nsew")
+
+    def show_agents(self):
+        self.hide_all()
+        self.frame_agents.grid(row=0, column=1, sticky="nsew")
+        self.refresh_agent_list()
 
     def show_opt(self):
         self.hide_all()
@@ -173,7 +184,6 @@ class KiloApp(ctk.CTk):
     def _run_ask_script(self, prompt):
         try:
             env = os.environ.copy()
-            # Run the ask.py script
             result = subprocess.run(["python3", "ask.py", prompt], capture_output=True, text=True, env=env)
             
             output = result.stdout.strip()
@@ -192,6 +202,138 @@ class KiloApp(ctk.CTk):
         self.chat_history.see("end")
         self.chat_history.configure(state="disabled")
 
+    # --- AGENT MANAGER ---
+    def setup_agents(self):
+        self.frame_agents.grid_rowconfigure(2, weight=1)
+        self.frame_agents.grid_columnconfigure(0, weight=1)
+
+        lbl = ctk.CTkLabel(self.frame_agents, text="Gestor de Agentes", font=ctk.CTkFont(size=28, weight="bold"))
+        lbl.grid(row=0, column=0, padx=20, pady=(20,10), sticky="w")
+
+        top_frame = ctk.CTkFrame(self.frame_agents, fg_color="transparent")
+        top_frame.grid(row=1, column=0, padx=20, pady=5, sticky="ew")
+
+        ctk.CTkLabel(top_frame, text="Seleccionar Agente:").pack(side="left", padx=(0, 10))
+        self.agent_dropdown = ctk.CTkOptionMenu(top_frame, values=["- Ninguno -"], command=self.load_agent_data)
+        self.agent_dropdown.pack(side="left")
+
+        # Tabs
+        self.agent_tabs = ctk.CTkTabview(self.frame_agents)
+        self.agent_tabs.grid(row=2, column=0, padx=20, pady=10, sticky="nsew")
+        
+        self.agent_tabs.add("Instrucciones (skill.md)")
+        self.agent_tabs.add("Pruebas (evals.json)")
+        self.agent_tabs.add("Historial (Git)")
+
+        self.agent_tabs.tab("Instrucciones (skill.md)").grid_rowconfigure(0, weight=1)
+        self.agent_tabs.tab("Instrucciones (skill.md)").grid_columnconfigure(0, weight=1)
+        self.txt_skill = ctk.CTkTextbox(self.agent_tabs.tab("Instrucciones (skill.md)"), font=ctk.CTkFont(family="monospace", size=13))
+        self.txt_skill.grid(row=0, column=0, sticky="nsew")
+
+        self.agent_tabs.tab("Pruebas (evals.json)").grid_rowconfigure(0, weight=1)
+        self.agent_tabs.tab("Pruebas (evals.json)").grid_columnconfigure(0, weight=1)
+        self.txt_evals = ctk.CTkTextbox(self.agent_tabs.tab("Pruebas (evals.json)"), font=ctk.CTkFont(family="monospace", size=13))
+        self.txt_evals.grid(row=0, column=0, sticky="nsew")
+
+        self.agent_tabs.tab("Historial (Git)").grid_rowconfigure(0, weight=1)
+        self.agent_tabs.tab("Historial (Git)").grid_columnconfigure(0, weight=1)
+        self.txt_git = ctk.CTkTextbox(self.agent_tabs.tab("Historial (Git)"), font=ctk.CTkFont(family="monospace", size=13))
+        self.txt_git.grid(row=0, column=0, sticky="nsew")
+        self.txt_git.configure(state="disabled")
+
+        # Buttons bottom
+        bottom_frame = ctk.CTkFrame(self.frame_agents, fg_color="transparent")
+        bottom_frame.grid(row=3, column=0, padx=20, pady=10, sticky="ew")
+        
+        self.btn_save_agent = ctk.CTkButton(bottom_frame, text="💾 Guardar Cambios (Manual)", command=self.save_agent_manual)
+        self.btn_save_agent.pack(side="left", padx=(0, 10))
+
+        self.btn_send_opt = ctk.CTkButton(bottom_frame, text="⚡ Enviar al Optimizador", command=self.send_agent_opt, fg_color="#E67E22", hover_color="#D35400")
+        self.btn_send_opt.pack(side="left")
+
+    def refresh_agent_list(self):
+        skills_dir = "active_skills"
+        agents = []
+        if os.path.exists(skills_dir) and os.path.isdir(skills_dir):
+            agents = [d for d in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, d))]
+        
+        if not agents:
+            self.agent_dropdown.configure(values=["- Ninguno -"])
+            self.agent_dropdown.set("- Ninguno -")
+        else:
+            self.agent_dropdown.configure(values=agents)
+            self.agent_dropdown.set(agents[0])
+            self.load_agent_data(agents[0])
+
+    def load_agent_data(self, agent_name):
+        if agent_name == "- Ninguno -":
+            return
+            
+        skills_dir = "active_skills"
+        skill_path = os.path.join(skills_dir, agent_name, "skill.md")
+        evals_path = os.path.join(skills_dir, agent_name, "evals.json")
+
+        self.txt_skill.delete("0.0", "end")
+        if os.path.exists(skill_path):
+            with open(skill_path, "r", encoding="utf-8") as f:
+                self.txt_skill.insert("0.0", f.read())
+                
+        self.txt_evals.delete("0.0", "end")
+        if os.path.exists(evals_path):
+            with open(evals_path, "r", encoding="utf-8") as f:
+                self.txt_evals.insert("0.0", f.read())
+
+        self.refresh_git_history(agent_name)
+
+    def refresh_git_history(self, agent_name):
+        self.txt_git.configure(state="normal")
+        self.txt_git.delete("0.0", "end")
+        
+        path_to_check = os.path.join("active_skills", agent_name)
+        try:
+            result = subprocess.run(
+                ["git", "log", "--pretty=format:%h | %ci | %s", "--", path_to_check],
+                capture_output=True, text=True, check=True
+            )
+            out = result.stdout.strip()
+            if not out:
+                out = "No hay historial de git para este agente."
+            self.txt_git.insert("0.0", out)
+        except Exception as e:
+            self.txt_git.insert("0.0", f"Error obteniendo git log: {e}")
+            
+        self.txt_git.configure(state="disabled")
+
+    def save_agent_manual(self):
+        agent_name = self.agent_dropdown.get()
+        if agent_name == "- Ninguno -": return
+
+        skill_path = os.path.join("active_skills", agent_name, "skill.md")
+        evals_path = os.path.join("active_skills", agent_name, "evals.json")
+
+        with open(skill_path, "w", encoding="utf-8") as f:
+            f.write(self.txt_skill.get("0.0", "end").strip() + "\n")
+            
+        with open(evals_path, "w", encoding="utf-8") as f:
+            f.write(self.txt_evals.get("0.0", "end").strip() + "\n")
+
+        try:
+            subprocess.run(["git", "add", skill_path, evals_path], check=True)
+            subprocess.run(["git", "commit", "-m", f"Manual GUI update to agent: {agent_name}"], check=True)
+        except subprocess.CalledProcessError:
+            pass # Pudo no haber cambios para comitear
+
+        self.refresh_git_history(agent_name)
+
+    def send_agent_opt(self):
+        agent_name = self.agent_dropdown.get()
+        if agent_name == "- Ninguno -": return
+        
+        self.show_opt()
+        self.opt_skills.delete(0, "end")
+        self.opt_skills.insert(0, agent_name)
+
+    # --- OPTIMIZER ---
     def setup_opt(self):
         self.frame_opt.grid_rowconfigure(5, weight=1)
         self.frame_opt.grid_columnconfigure(1, weight=1)
