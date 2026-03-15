@@ -3,6 +3,8 @@ import json
 import re
 import subprocess
 import time
+import argparse
+from datetime import datetime
 
 try:
     from openai import OpenAI
@@ -109,18 +111,6 @@ def process_skill(client, skill_dir, skill_name):
 
     if score == 1.0:
         print(f"Success! Perfect score reached for {skill_name}.")
-        subprocess.run(["git", "add", skill_file], check=False)
-        subprocess.run(
-            [
-                "git",
-                "commit",
-                "--allow-empty",
-                "--allow-empty",
-                "-m",
-                f"Auto-improvement: {skill_name} score {score}",
-            ],
-            check=False,
-        )
         return True
 
     print(f"Score ({score}) did not reach 1.0. Creating new prompt attempt...")
@@ -161,7 +151,42 @@ def process_skill(client, skill_dir, skill_name):
     return False
 
 
+def get_datetime_from_time_string(time_str):
+    now = datetime.now()
+    dt = datetime.strptime(time_str, "%H:%M")
+    dt = dt.replace(year=now.year, month=now.month, day=now.day)
+    return dt
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Skill Optimizer")
+    parser.add_argument(
+        "--skills", type=str, help="Comma-separated list of skills, or 'all'"
+    )
+    parser.add_argument("--start", type=str, help="Start time in HH:MM format")
+    parser.add_argument("--end", type=str, help="End time in HH:MM format")
+    args = parser.parse_args()
+
+    # Time window logic
+    if args.start:
+        start_time = get_datetime_from_time_string(args.start)
+        now = datetime.now()
+        if now < start_time:
+            wait_seconds = (start_time - now).total_seconds()
+            print(
+                f"Waiting {wait_seconds:.0f} seconds until start time {args.start}..."
+            )
+            time.sleep(wait_seconds)
+
+    end_time = None
+    if args.end:
+        end_time = get_datetime_from_time_string(args.end)
+        # If end time is earlier than now, assume it's for the next day
+        if end_time < datetime.now():
+            from datetime import timedelta
+
+            end_time += timedelta(days=1)
+
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         print("No OPENAI_API_KEY set. Using mock LLM calls.")
@@ -174,33 +199,94 @@ def main():
         print(f"Directory {skills_dir} not found.")
         return
 
+    available_skills = [
+        d for d in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, d))
+    ]
+
+    if not available_skills:
+        print("No skills found in active_skills directory.")
+        return
+
+    # Interactive skill selection if not provided
+    skills_input = args.skills
+    if not skills_input:
+        print("Available skills:", ", ".join(available_skills))
+        skills_input = input(
+            "Enter skills to train (comma-separated or 'all'): "
+        ).strip()
+
+    if skills_input.lower() == "all":
+        target_skills = available_skills
+    else:
+        target_skills = [s.strip() for s in skills_input.split(",") if s.strip()]
+
+    target_skills = [s for s in target_skills if s in available_skills]
+    if not target_skills:
+        print("No valid skills selected.")
+        return
+
+    print(f"Target skills: {', '.join(target_skills)}")
+
+    improved_skills = set()
     pass_count = 0
-    while True:
-        pass_count += 1
-        print(f"\n=========================================")
-        print(f"Starting Pass {pass_count}")
-        print(f"=========================================")
 
-        all_perfect = True
+    try:
+        while True:
+            # Check end time
+            if end_time and datetime.now() >= end_time:
+                print(f"\nEnd time {args.end} reached. Stopping optimization.")
+                break
 
-        for skill_name in os.listdir(skills_dir):
-            skill_dir = os.path.join(skills_dir, skill_name)
-            if os.path.isdir(skill_dir):
+            pass_count += 1
+            print(f"\n=========================================")
+            print(f"Starting Pass {pass_count}")
+            print(f"=========================================")
+
+            all_perfect = True
+
+            for skill_name in target_skills:
+                skill_dir = os.path.join(skills_dir, skill_name)
                 skill_file = os.path.join(skill_dir, "skill.md")
                 evals_file = os.path.join(skill_dir, "evals.json")
+
                 if os.path.exists(skill_file) and os.path.exists(evals_file):
                     passed = process_skill(client, skill_dir, skill_name)
-                    if not passed:
+                    if passed:
+                        improved_skills.add(skill_name)
+                    else:
                         all_perfect = False
                 else:
                     print(f"Skipping {skill_name}: missing skill.md or evals.json")
 
-        if all_perfect:
-            print(f"\nAll skills reached a perfect score! Exiting optimizer.")
-            break
+            if all_perfect:
+                print(
+                    f"\nAll targeted skills reached a perfect score! Exiting optimizer."
+                )
+                break
 
-        print("\nNot all skills are perfect. Waiting 5 seconds before next pass...")
-        time.sleep(5)
+            print("\nNot all skills are perfect. Waiting 5 seconds before next pass...")
+            time.sleep(5)
+
+    except KeyboardInterrupt:
+        print("\nOptimization interrupted by user (KeyboardInterrupt).")
+
+    # Batch commit at the end
+    if improved_skills:
+        print(
+            f"\nPerforming batch commit for improved skills: {', '.join(improved_skills)}"
+        )
+        for skill in improved_skills:
+            skill_file = os.path.join(skills_dir, skill, "skill.md")
+            subprocess.run(["git", "add", skill_file], check=False)
+
+        commit_message = (
+            f"Auto-improvement: Batch update for skills: {', '.join(improved_skills)}"
+        )
+        subprocess.run(["git", "commit", "-m", commit_message], check=False)
+        print("Pushing to remote...")
+        subprocess.run(["git", "push"], check=False)
+    else:
+        print("\nNo skills improved to a perfect score. No commit needed.")
 
 
 if __name__ == "__main__":
