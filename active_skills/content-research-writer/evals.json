@@ -1,0 +1,11 @@
+[
+    {
+        "input": "test",
+        "evals": [
+            {
+                "type": "python",
+                "code": "len(text) > 10"
+            }
+        ]
+    }
+]

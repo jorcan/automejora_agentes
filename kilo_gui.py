@@ -1,4 +1,15 @@
 import os
+def load_env():
+    import os
+    if os.path.exists(".env"):
+        with open(".env", "r", encoding="utf-8") as f:
+            for line in f:
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    if k and v:
+                        os.environ[k] = v
+load_env()
+
 import sys
 import threading
 import subprocess
@@ -146,7 +157,12 @@ class KiloApp(ctk.CTk):
     def save_config(self):
         key = self.api_entry.get().strip()
         os.environ["OPENAI_API_KEY"] = key
-        self.config_msg.configure(text="✅ ¡API Key guardada en memoria para esta sesión!")
+        try:
+            with open(".env", "w", encoding="utf-8") as f:
+                f.write(f"OPENAI_API_KEY={key}\n")
+            self.config_msg.configure(text="✅ ¡API Key guardada en .env para esta y futuras sesiones!")
+        except Exception as e:
+            self.config_msg.configure(text=f"❌ Error al guardar en .env: {e}")
 
     def setup_chat(self):
         self.frame_chat.grid_rowconfigure(1, weight=1)

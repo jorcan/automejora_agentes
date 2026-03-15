@@ -1,4 +1,15 @@
 import os
+def load_env():
+    import os
+    if os.path.exists(".env"):
+        with open(".env", "r", encoding="utf-8") as f:
+            for line in f:
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    if k and v:
+                        os.environ[k] = v
+load_env()
+
 import sys
 import argparse
 
